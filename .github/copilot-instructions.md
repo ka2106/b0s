@@ -42,7 +42,7 @@
 - `main` всегда рабочая версия: ветка `feature/...` или `fix/...` → `git merge --ff-only` → `push`.
   Сообщения коммитов на русском, с телом-списком и трейлером `Co-authored-by`.
 - Приложение должно работать и с `file://`, поэтому только классические скрипты (без ES-модулей).
-- Данные — Google Sheets через gviz; координаты площадок — `cityCoords` в `app.js`.
+- Данные — Google Sheets через gviz; координаты площадок — `cityCoords` в `coords.js`.
 - Правило «этап vs АБЧ» должно совпадать в KPI (`isAbchRow`) и на карте (`updateMap`).
 - Метки карты — SVG data-URI через `default#image` (меньше DOM-узлов), DOM-шаблоны
   (`templateLayoutFactory` на каждую метку) не возвращать.
