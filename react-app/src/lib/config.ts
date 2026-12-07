@@ -1,4 +1,4 @@
-import type { ColumnDef, FilterKey } from "../types/b0s";
+import type { ColumnDef, Density, FilterKey } from "../types/b0s";
 
 export const MAP_KEY_STORAGE = "bos_maps_key";
 // Публичный ключ из репозитория b0s (ограничен по HTTP Referer:
@@ -33,6 +33,8 @@ export const CONFIG = {
   mapsApiKey: resolveMapsKey(),
   mapsDailyLimit: 100,
   stateKey: "bos_analytics_state",
+  viewsKey: "bos_react_views",
+  layoutKey: "bos_react_table_layout",
   cacheKey: "bos_analytics_cache",
   snapshotKey: "bos_analytics_snapshot",
   cacheTtlMs: 10 * 60 * 1000,
@@ -67,6 +69,13 @@ export const COLUMN_DEFS: ColumnDef[] = [
   { key: "rvText", label: "РВ (Дата)", className: "text-center", width: 18, w: 120 },
   { key: "source", label: "Источник данных", className: "text-left", width: 24, w: 210 },
   { key: "damage", label: "Повреждения", className: "text-left", width: 22, w: 220 },
+];
+
+export const DEFAULT_DENSITY: Density = "compact";
+export const DENSITIES: { id: Density; label: string; title: string }[] = [
+  { id: "compact", label: "Плотно", title: "Максимум строк на экране" },
+  { id: "normal", label: "Обычно", title: "Стандартная высота строк" },
+  { id: "spacious", label: "Просторно", title: "Больше воздуха между строками" },
 ];
 
 export const DEFAULT_COLUMNS = [

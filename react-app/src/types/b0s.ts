@@ -65,9 +65,23 @@ export interface ColumnDef {
   w: number;
 }
 
-export interface SortState {
-  col: string | null;
+export interface SortRule {
+  col: string;
   dir: 1 | -1;
+}
+
+/** Плотность строк реестра. */
+export type Density = "compact" | "normal" | "spacious";
+
+/** Сохранённая выборка: фильтры, поиск, сортировка, столбцы и плотность. */
+export interface TableView {
+  filters: Record<string, string[] | null>;
+  search: string;
+  sorts: SortRule[];
+  columns: string[];
+  visible: string[];
+  density: Density;
+  showBVS: boolean;
 }
 
 export interface CompareField {

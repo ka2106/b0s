@@ -12,16 +12,19 @@ import type { ReactNode } from "react";
 import type {
   B0SRow,
   ColumnDef,
+  Density,
   FilterKey,
   Filters,
   SheetData,
-  SortState,
+  SortRule,
+  TableView,
   ToastType,
 } from "../types/b0s";
 import {
   COLUMN_DEFS,
   CONFIG,
   DEFAULT_COLUMNS,
+  DEFAULT_DENSITY,
   FILTER_KEYS,
   FILTER_LABELS,
   MAP_KEY_STORAGE,
@@ -42,6 +45,7 @@ import {
   persistState,
   readCache,
   readSnapshot,
+  serializeFilters,
   writeCache,
   writeSnapshot,
 } from "../lib/storage";
@@ -68,7 +72,7 @@ interface AppContextValue {
   refresh: () => void;
   filters: Filters;
   search: string;
-  sort: SortState;
+  sorts: SortRule[];
   setSearch: (value: string) => void;
   setFilterValue: (key: FilterKey, value: string, checked: boolean) => void;
   setFilterAll: (key: FilterKey, all: boolean) => void;
@@ -79,8 +83,8 @@ interface AppContextValue {
   filterChips: { key: FilterKey; label: string }[];
   showBVS: boolean;
   setShowBVS: (value: boolean) => void;
-  compact: boolean;
-  setCompact: (value: boolean) => void;
+  density: Density;
+  setDensity: (value: Density) => void;
   selectedYear: number;
   setSelectedYear: (value: number) => void;
   columnOrder: string[];
@@ -89,7 +93,10 @@ interface AppContextValue {
   visibleDefs: ColumnDef[];
   toggleColumn: (key: string, checked: boolean) => void;
   reorderColumn: (src: string, target: string) => void;
-  sortTable: (key: string) => void;
+  sortTable: (key: string, additive?: boolean) => void;
+  clearSort: () => void;
+  buildView: () => TableView;
+  restoreView: (view: TableView) => void;
   themeMode: ThemeMode;
   themeIcon: string;
   themeTitle: string;
@@ -144,13 +151,50 @@ function readTheme(): ThemeMode {
   }
 }
 
-function parseHash(): { tab: TabId; obj: string | null } {
+function parseHash(): {
+  tab: TabId;
+  obj: string | null;
+  params: URLSearchParams;
+} {
   const raw = window.location.hash.replace(/^#/, "");
   const [route, queryString] = raw.split("?");
   const tabs: TabId[] = ["dashboard", "table", "map", "compare"];
   const tab = (tabs.includes(route as TabId) ? route : "dashboard") as TabId;
   const params = new URLSearchParams(queryString || "");
-  return { tab, obj: params.get("obj") };
+  return { tab, obj: params.get("obj"), params };
+}
+
+const DENSITY_VALUES: Density[] = ["compact", "normal", "spacious"];
+
+function parseSortParams(raw: string | null): SortRule[] | null {
+  if (raw === null) return null;
+  const rules: SortRule[] = [];
+  for (const part of raw.split(",")) {
+    const [col, dir] = part.split(":");
+    if (!col) continue;
+    rules.push({ col, dir: dir === "-1" ? -1 : 1 });
+  }
+  return rules;
+}
+
+/** Короткая ссылка на текущее состояние реестра: только «суженные» фильтры. */
+function serializeViewToHash(view: TableView, data: B0SRow[]): string {
+  const params = new URLSearchParams();
+  if (view.search.trim()) params.set("q", view.search.trim());
+  for (const key of FILTER_KEYS) {
+    const selected = view.filters[key];
+    if (!selected) continue;
+    const total = allValues(key, data).length;
+    if (selected.length < total) {
+      for (const value of selected) params.append(key, value);
+    }
+  }
+  if (view.sorts.length) {
+    params.set("sort", view.sorts.map(({ col, dir }) => `${col}:${dir}`).join(","));
+  }
+  if (view.density !== DEFAULT_DENSITY) params.set("density", view.density);
+  if (!view.showBVS) params.set("bvs", "0");
+  return params.toString();
 }
 
 const setsEqual = (a: Set<string> | null, b: Set<string> | null): boolean => {
@@ -172,9 +216,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [showBVS, setShowBVSState] = useState(
     persisted?.showBVS ?? true,
   );
-  const [compact, setCompactState] = useState(
-    persisted?.compact ?? true,
-  );
+  const [density, setDensityState] = useState<Density>(() => {
+    const saved = persisted?.density;
+    if (saved && DENSITY_VALUES.includes(saved)) return saved;
+    return persisted?.compact === false ? "normal" : DEFAULT_DENSITY;
+  });
   const [selectedYear, setSelectedYearState] = useState(
     persisted?.selectedYear ?? new Date().getFullYear(),
   );
@@ -225,7 +271,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
 
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<SortState>({ col: null, dir: 1 });
+  const [sorts, setSorts] = useState<SortRule[]>(() =>
+    (persisted?.sorts ?? []).filter((rule) =>
+      COLUMN_DEFS.some((def) => def.key === rule.col),
+    ),
+  );
   const pinnedRef = useRef<Set<FilterKey>>(new Set());
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(readTheme);
@@ -284,8 +334,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const deferredSearch = useDeferredValue(search);
   const filteredData = useMemo(
-    () => applyFilters(rawData, filterState.filters, deferredSearch, sort),
-    [rawData, filterState.filters, deferredSearch, sort],
+    () => applyFilters(rawData, filterState.filters, deferredSearch, sorts),
+    [rawData, filterState.filters, deferredSearch, sorts],
   );
 
   const fingerprintRef = useRef<string | null>(null);
@@ -408,7 +458,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => {
       persistState({
         showBVS,
-        compact,
+        density,
+        sorts,
         columns: columnOrder,
         visible: [...visibleColumns],
         filters: Object.fromEntries(
@@ -424,7 +475,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [showBVS, compact, columnOrder, visibleColumns, filterState, selectedYear]);
+  }, [
+    showBVS,
+    density,
+    sorts,
+    columnOrder,
+    visibleColumns,
+    filterState,
+    selectedYear,
+  ]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -474,7 +533,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const setShowBVS = useCallback((value: boolean) => setShowBVSState(value), []);
-  const setCompact = useCallback((value: boolean) => setCompactState(value), []);
+  const setDensity = useCallback((value: Density) => setDensityState(value), []);
   const setSelectedYear = useCallback(
     (value: number) => setSelectedYearState(value),
     [],
@@ -558,12 +617,103 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const sortTable = useCallback((key: string) => {
-    setSort((prev) =>
-      prev.col === key
-        ? { col: key, dir: prev.dir === 1 ? -1 : 1 }
-        : { col: key, dir: 1 },
-    );
+  const sortTable = useCallback((key: string, additive = false) => {
+    setSorts((prev) => {
+      const existing = prev.find((rule) => rule.col === key);
+      if (!additive) {
+        if (existing && prev.length === 1) {
+          return [{ col: key, dir: existing.dir === 1 ? -1 : 1 }];
+        }
+        return [{ col: key, dir: 1 }];
+      }
+      if (!existing) return [...prev, { col: key, dir: 1 }];
+      if (existing.dir === 1) {
+        return prev.map((rule) =>
+          rule.col === key ? { ...rule, dir: -1 as const } : rule,
+        );
+      }
+      return prev.filter((rule) => rule.col !== key);
+    });
+  }, []);
+
+  const clearSort = useCallback(() => setSorts([]), []);
+
+  const buildView = useCallback(
+    (): TableView => ({
+      filters: serializeFilters(filterState.filters),
+      search,
+      sorts,
+      columns: columnOrder,
+      visible: [...visibleColumns],
+      density,
+      showBVS,
+    }),
+    [
+      filterState.filters,
+      search,
+      sorts,
+      columnOrder,
+      visibleColumns,
+      density,
+      showBVS,
+    ],
+  );
+
+  const restoreView = useCallback((view: TableView) => {
+    pinnedRef.current.clear();
+    setFilterState((prev) => ({
+      filters: deserializeFilters(view.filters),
+      seen: prev.seen,
+    }));
+    setSearch(view.search ?? "");
+    setSorts(Array.isArray(view.sorts) ? view.sorts : []);
+    const known = COLUMN_DEFS.map((def) => def.key);
+    if (Array.isArray(view.columns)) {
+      const ordered = view.columns.filter((key) => known.includes(key));
+      setColumnOrder([
+        ...ordered,
+        ...known.filter((key) => !ordered.includes(key)),
+      ]);
+    }
+    if (Array.isArray(view.visible)) {
+      setVisibleColumns(
+        new Set(view.visible.filter((key) => known.includes(key))),
+      );
+    }
+    if (view.density && DENSITY_VALUES.includes(view.density)) {
+      setDensityState(view.density);
+    }
+    if (typeof view.showBVS === "boolean") setShowBVSState(view.showBVS);
+  }, []);
+
+  /** Параметры ссылки перекрывают сохранённое состояние (кроме пустых). */
+  const applyUrlParams = useCallback((params: URLSearchParams) => {
+    if (params.get("q") !== null) setSearch(params.get("q") || "");
+    const next: Partial<Filters> = {};
+    for (const key of FILTER_KEYS) {
+      if (!params.has(key)) continue;
+      next[key] = new Set(params.getAll(key));
+      pinnedRef.current.add(key);
+    }
+    if (Object.keys(next).length) {
+      setFilterState((prev) => ({
+        filters: { ...prev.filters, ...next },
+        seen: prev.seen,
+      }));
+    }
+    const parsedSorts = parseSortParams(params.get("sort"));
+    if (parsedSorts) {
+      setSorts(
+        parsedSorts.filter((rule) =>
+          COLUMN_DEFS.some((def) => def.key === rule.col),
+        ),
+      );
+    }
+    const parsedDensity = params.get("density") as Density | null;
+    if (parsedDensity && DENSITY_VALUES.includes(parsedDensity)) {
+      setDensityState(parsedDensity);
+    }
+    if (params.get("bvs") !== null) setShowBVSState(params.get("bvs") !== "0");
   }, []);
 
   const describeFilters = useCallback(() => {
@@ -633,6 +783,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const onHash = () => {
       const parsed = parseHash();
       setActiveTab(parsed.tab);
+      applyUrlParams(parsed.params);
       if (parsed.tab === "table" && parsed.obj) applyObjectDeepLink(parsed.obj);
       const main = document.getElementById("main-content");
       if (main) main.scrollTo({ top: 0, behavior: "smooth" });
@@ -640,7 +791,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.addEventListener("hashchange", onHash);
     onHash();
     return () => window.removeEventListener("hashchange", onHash);
-  }, [applyObjectDeepLink]);
+  }, [applyObjectDeepLink, applyUrlParams]);
+
+  // Ссылка на реестр: делимся срезами без отдельного «Сохранить».
+  useEffect(() => {
+    if (activeTab !== "table") return;
+    const timer = window.setTimeout(() => {
+      const qs = serializeViewToHash(buildView(), rawData);
+      const hash = `#table${qs ? `?${qs}` : ""}`;
+      try {
+        if (window.location.hash !== hash) {
+          window.history.replaceState(null, "", hash);
+        }
+      } catch {
+        /* history недоступен (file://) */
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, buildView, rawData]);
 
   const printReport = useCallback((mode: PrintMode) => {
     const kind = PRINT_TITLES[mode] ? mode : "all";
@@ -712,7 +880,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refresh,
     filters: filterState.filters,
     search,
-    sort,
+    sorts,
     setSearch,
     setFilterValue,
     setFilterAll,
@@ -723,8 +891,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     filterChips,
     showBVS,
     setShowBVS,
-    compact,
-    setCompact,
+    density,
+    setDensity,
     selectedYear,
     setSelectedYear,
     columnOrder,
@@ -734,6 +902,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleColumn,
     reorderColumn,
     sortTable,
+    clearSort,
+    buildView,
+    restoreView,
     themeMode,
     themeIcon: THEME_ICONS[themeMode],
     themeTitle: `Тема: ${THEME_TITLES[themeMode]} — нажмите, чтобы переключить`,

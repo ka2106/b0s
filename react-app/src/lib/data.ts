@@ -5,7 +5,7 @@ import type {
   Filters,
   RawRow,
   SheetData,
-  SortState,
+  SortRule,
 } from "../types/b0s";
 import { FILTER_KEYS } from "./config";
 import { canonicalSource, canonicalStatus } from "./status";
@@ -197,7 +197,7 @@ export function applyFilters(
   data: B0SRow[],
   filters: Filters,
   search: string,
-  sort: SortState,
+  sorts: SortRule[],
 ): B0SRow[] {
   const query = search.trim().toLowerCase();
   const result = data.filter(
@@ -208,19 +208,22 @@ export function applyFilters(
       ) && (!query || rowSearchMain(row).includes(query)),
   );
 
-  if (sort.col) {
-    const col = sort.col;
-    const dir = sort.dir;
+  if (sorts.length) {
     result.sort((a, b) => {
-      const valueA = col === "rvText" ? a.rvSort : a[col as keyof B0SRow];
-      const valueB = col === "rvText" ? b.rvSort : b[col as keyof B0SRow];
-      let va: string | number = valueA as string | number;
-      let vb: string | number = valueB as string | number;
-      if (va === null || va === undefined || va === "") va = "";
-      if (vb === null || vb === undefined || vb === "") vb = "";
-      if (typeof va === "number" && typeof vb === "number")
-        return (va - vb) * dir;
-      return String(va).localeCompare(String(vb), "ru") * dir;
+      for (const { col, dir } of sorts) {
+        const valueA = col === "rvText" ? a.rvSort : a[col as keyof B0SRow];
+        const valueB = col === "rvText" ? b.rvSort : b[col as keyof B0SRow];
+        let va: string | number = valueA as string | number;
+        let vb: string | number = valueB as string | number;
+        if (va === null || va === undefined || va === "") va = "";
+        if (vb === null || vb === undefined || vb === "") vb = "";
+        const diff =
+          typeof va === "number" && typeof vb === "number"
+            ? va - vb
+            : String(va).localeCompare(String(vb), "ru");
+        if (diff) return diff > 0 ? dir : -dir;
+      }
+      return 0;
     });
   }
 

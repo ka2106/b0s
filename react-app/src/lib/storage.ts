@@ -1,14 +1,31 @@
 import { CONFIG } from "./config";
-import type { FilterKey, Filters, RawRow, SheetData } from "../types/b0s";
+import type {
+  Density,
+  FilterKey,
+  Filters,
+  RawRow,
+  SheetData,
+  SortRule,
+  TableView,
+} from "../types/b0s";
 
 export interface PersistedState {
   showBVS: boolean;
-  compact: boolean;
+  /** Устаревший флаг: оставлен для чтения старых сохранений. */
+  compact?: boolean;
+  density?: Density;
+  sorts?: SortRule[];
   columns: string[];
   visible: string[];
   filters: Record<string, string[] | null>;
   seen: Record<string, string[]>;
   selectedYear: number;
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  view: TableView;
 }
 
 export interface CachedSheet extends SheetData {
@@ -121,4 +138,28 @@ export function deserializeFilters(
     filters[key] = Array.isArray(value) ? new Set(value) : null;
   }
   return filters;
+}
+
+export function loadViews(): SavedView[] {
+  try {
+    const raw = localStorage.getItem(CONFIG.viewsKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SavedView[];
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item) =>
+            item && typeof item.name === "string" && item.view && item.id,
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function persistViews(views: SavedView[]): void {
+  try {
+    localStorage.setItem(CONFIG.viewsKey, JSON.stringify(views));
+  } catch {
+    /* квота localStorage — работаем без сохранения выборок */
+  }
 }

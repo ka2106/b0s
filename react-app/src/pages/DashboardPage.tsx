@@ -25,6 +25,8 @@ export function DashboardPage() {
     loadError,
     drillDown,
     drillDownYear,
+    navigate,
+    applyObjectDeepLink,
     selectedYear,
     setSelectedYear,
   } = useApp();
@@ -357,6 +359,10 @@ export function DashboardPage() {
         data={data}
         selectedYear={selectedYear}
         onYearChange={setSelectedYear}
+        onObjectClick={(obj) => {
+          navigate("table");
+          applyObjectDeepLink(obj);
+        }}
       />
 
       <div className="charts-row">

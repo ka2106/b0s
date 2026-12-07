@@ -9,7 +9,9 @@
 
 **React-версия:** <https://ka2106.github.io/b0s/react/> — тот же дашборд на React + TypeScript.
 Исходники лежат в [`react-app/`](react-app/), собранная версия для GitHub Pages — в `react/`.
-Старая статическая версия в корне репозитория продолжает работать.
+Это **отдельный проект**: стили и логика развиваются независимо, обратная синхронизация с
+корневыми `styles.css`/`app.js` не поддерживается. Старая статическая версия в корне репозитория
+продолжает работать как есть.
 
 > **ИИ-агенту — с чего начать.** Этот README даёт карту проекта. Дальше читай
 > [`docs/HANDOVER.md`](docs/HANDOVER.md) — ключевые решения, грабли и тестовые ориентиры,
@@ -61,6 +63,8 @@ npx serve -l 5173 .
 | `debug-hud.js`     | ~3.5 КБ | диагностический оверлей производительности `?debug=1` (`window.BOS_DEBUG_HUD`) |
 | `excel-loader.js`  | ~1.5 КБ | ленивая загрузка ExcelJS с CDN (~1 МБ) для экспорта и сравнения (`window.BOS_EXCEL`) |
 | `config.js`        | —       | ключ Яндекс.Карт и дневной лимит загрузок (`window.BOS_CONFIG`)            |
+| `react-app/`       | —       | отдельный React 19 + TypeScript проект: исходники, Vite, eslint           |
+| `react/`           | —       | собранная React-версия для GitHub Pages (`npm run build` из `react-app/`) |
 
 Порядок подключения в `index.html`: `coords.js` → `debug-hud.js` → `excel-loader.js` →
 `config.js` → `app.js`, все с `defer`.
