@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
 import type { B0SRow } from "../types/b0s";
 import { stageLabel } from "../lib/data";
-import { fmt, safeUrl } from "../lib/utils";
+import { fmt, plural, safeUrl, shortNum } from "../lib/utils";
 
 const MONTHS_RU = [
   "январь",
@@ -18,6 +17,23 @@ const MONTHS_RU = [
   "ноябрь",
   "декабрь",
 ];
+
+const MONTHS_SHORT = [
+  "янв",
+  "фев",
+  "мар",
+  "апр",
+  "май",
+  "июн",
+  "июл",
+  "авг",
+  "сен",
+  "окт",
+  "ноя",
+  "дек",
+];
+
+const QUARTERS = ["I квартал", "II квартал", "III квартал", "IV квартал"];
 
 interface MonthMatrixTableProps {
   data: B0SRow[];
@@ -136,7 +152,7 @@ export function MonthMatrixTable({
         </h3>
         <div className="year-controls-right">
           <span className="month-matrix-hint">
-            цвет ячейки — доля от максимума, клик — состав сдачи
+            клик по месяцу — состав сдачи
           </span>
           <select
             className="year-select"
@@ -155,22 +171,40 @@ export function MonthMatrixTable({
       </div>
       <div className="year-table-wrap">
         <table className="year-table" id="year-table">
+          <colgroup>
+            <col style={{ width: "18%" }} />
+            {MONTHS_SHORT.map((month) => (
+              <col key={month} style={{ width: "6%" }} />
+            ))}
+            <col style={{ width: "10%" }} />
+          </colgroup>
           {rows.length ? (
             <>
               <thead>
-                <tr>
-                  <th className="text-left obj-col">
+                <tr className="year-quarter-row">
+                  <th rowSpan={2} className="text-left obj-col">
                     Сдача площадей, {year} год
                   </th>
-                  {MONTHS_RU.map((month, index) => (
+                  {QUARTERS.map((quarter) => (
+                    <th key={quarter} colSpan={3} className="quarter-head">
+                      {quarter}
+                    </th>
+                  ))}
+                  <th rowSpan={2} className="text-right total-col">
+                    всего
+                  </th>
+                </tr>
+                <tr className="year-month-row">
+                  {MONTHS_SHORT.map((month, index) => (
                     <th
                       key={month}
-                      className={`text-center${index % 3 === 2 ? " q-end" : ""}`}
+                      className="text-center month-head"
+                      title={MONTHS_RU[index]}
+                      aria-label={MONTHS_RU[index]}
                     >
                       {month}
                     </th>
                   ))}
-                  <th className="text-right total-col">всего:</th>
                 </tr>
               </thead>
               <tbody>
@@ -180,26 +214,27 @@ export function MonthMatrixTable({
                       {onObjectClick ? (
                         <button
                           type="button"
-                          className="obj-drill"
+                          className="obj-link"
                           title="Показать объект в реестре"
                           onClick={() => openObject(row.obj)}
                         >
-                          {row.obj}
+                          <span className="obj-name">{row.obj}</span>
+                          <span className="obj-meta">
+                            {row.items.length}{" "}
+                            {plural(row.items.length, [
+                              "строка",
+                              "строки",
+                              "строк",
+                            ])}{" "}
+                            · {shortNum(row.total)} м²
+                          </span>
                         </button>
                       ) : (
-                        row.obj
+                        <span className="obj-name">{row.obj}</span>
                       )}
                     </td>
                     {row.months.map((value, month) => {
-                      const quarterEnd = month % 3 === 2;
-                      if (!value) {
-                        return (
-                          <td
-                            key={month}
-                            className={quarterEnd ? "q-end" : undefined}
-                          />
-                        );
-                      }
+                      if (!value) return <td key={month} />;
                       const items = row.items.filter(
                         (item) => item.rvDate!.getMonth() === month,
                       );
@@ -221,13 +256,9 @@ export function MonthMatrixTable({
                         ? safeUrl(items[0].rvLink)
                         : "";
                       const tipKey = `${row.obj}|${month}`;
-                      const heat = maxCell ? value / maxCell : 0;
+                      const share = maxCell ? (value / maxCell) * 100 : 0;
                       return (
-                        <td
-                          key={month}
-                          className={`is-filled${quarterEnd ? " q-end" : ""}`}
-                          style={{ "--heat": heat } as CSSProperties}
-                        >
+                        <td key={month} className="month-cell">
                           <div
                             className={`tooltip-wrap${
                               openTip === tipKey ? " tip-open" : ""
@@ -252,7 +283,9 @@ export function MonthMatrixTable({
                           >
                             <span
                               className={
-                                isDelivered ? "text-delivered" : "text-planned"
+                                isDelivered
+                                  ? "text-delivered month-value"
+                                  : "text-planned month-value"
                               }
                             >
                               {firstHref ? (
@@ -268,6 +301,11 @@ export function MonthMatrixTable({
                                 fmt(value)
                               )}
                             </span>
+                            <span
+                              className="month-spark"
+                              style={{ width: `${share}%` }}
+                              aria-hidden="true"
+                            />
                             <div className="tooltip-text" role="dialog">
                               {unique.map((item) => {
                                 const href = item.rvLink
@@ -297,24 +335,14 @@ export function MonthMatrixTable({
                                   </div>
                                 );
                               })}
-                              {onObjectClick ? (
-                                <button
-                                  type="button"
-                                  className="tooltip-drill"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    openObject(row.obj);
-                                  }}
-                                >
-                                  Показать объект в реестре →
-                                </button>
-                              ) : null}
                             </div>
                           </div>
                         </td>
                       );
                     })}
-                    <td className="text-right total-col">{fmt(row.total)}</td>
+                    <td className="text-right total-col">
+                      <span className="total-pill">{fmt(row.total)}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -324,14 +352,13 @@ export function MonthMatrixTable({
                     Итого за {year}
                   </th>
                   {monthTotals.map((value, month) => (
-                    <td
-                      key={month}
-                      className={`text-right${month % 3 === 2 ? " q-end" : ""}`}
-                    >
+                    <td key={month} className="text-right">
                       {value ? fmt(value) : ""}
                     </td>
                   ))}
-                  <td className="text-right total-col">{fmt(grandTotal)}</td>
+                  <td className="text-right total-col">
+                    <span className="total-pill is-grand">{fmt(grandTotal)}</span>
+                  </td>
                 </tr>
               </tfoot>
             </>

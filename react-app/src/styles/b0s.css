@@ -3210,7 +3210,7 @@ body.col-resizing {
   outline-offset: -2px;
 }
 
-/* Матрица месяцев: heatmap, кварталы, итоги, drill-down */
+/* Матрица месяцев: ведомость без сетки и heatmap */
 .month-matrix .year-controls-right {
   display: flex;
   align-items: center;
@@ -3220,55 +3220,164 @@ body.col-resizing {
   color: var(--text-muted);
   font-size: 11px;
 }
-.year-table td.is-filled {
-  background-color: color-mix(
-    in srgb,
-    var(--accent) calc(var(--heat, 0) * 26%),
-    transparent
-  );
+/* Глобальные правила th (sticky/uppercase/hover) для матрицы не нужны */
+.year-table th {
+  position: static;
+  cursor: default;
+  background: transparent;
 }
-:root[data-theme="dark"] .year-table td.is-filled {
-  background-color: color-mix(
-    in srgb,
-    var(--accent) calc(var(--heat, 0) * 42%),
-    transparent
-  );
+.year-table th:hover {
+  background: transparent;
+  color: var(--text-muted);
 }
-.year-table th.q-end,
-.year-table td.q-end {
-  border-right: 1px solid var(--border);
+.year-table thead .year-month-row th {
+  text-transform: none;
+}
+.year-table thead .year-quarter-row th {
+  padding: 8px 6px 3px;
+  border-bottom: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.year-table thead .year-quarter-row th.obj-col {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.year-table thead .year-month-row th {
+  padding: 2px 4px 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.year-table thead .obj-col,
+.year-table thead .total-col {
+  padding-bottom: 9px;
+  vertical-align: bottom;
+}
+/* Ширины: объект шире, месяцы уже — цифры не слипаются */
+.year-table th.obj-col,
+.year-table td.obj-col {
+  width: 18%;
+  white-space: normal;
+}
+.year-table th.total-col,
+.year-table td.total-col {
+  width: 10%;
+}
+.year-table th:not(:first-child):not(:last-child) {
+  width: 6%;
+}
+.year-table tbody td {
+  padding: 7px 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+}
+.year-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+.year-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.year-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.year-table tbody td.obj-col {
+  padding-left: 14px;
+  padding-right: 12px;
+}
+.obj-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.obj-name,
+.obj-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.obj-name {
+  font-weight: 600;
+}
+.obj-meta {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.obj-link:hover .obj-name {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.year-table td.month-cell {
+  padding: 6px 2px 5px;
+  vertical-align: middle;
+}
+.month-value {
+  display: inline-block;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.month-spark {
+  display: block;
+  height: 2px;
+  min-width: 2px;
+  margin: 4px auto 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  opacity: 0.6;
+}
+:root[data-theme="dark"] .month-spark {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.year-table .total-col {
+  padding-left: 10px;
+  padding-right: 14px;
+}
+.total-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--total-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.total-pill.is-grand {
+  background: var(--accent);
+  color: #fff;
 }
 .year-table tfoot .year-total-row th,
 .year-table tfoot .year-total-row td {
-  border-top: 2px solid var(--accent);
-  background: var(--total-bg);
-  color: var(--total-text);
-  font-weight: 700;
-}
-.obj-drill {
-  padding: 0;
-  border: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
 }
-.obj-drill:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-.tooltip-drill {
-  margin-top: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-size: 11px;
+.year-table tfoot .year-total-row th {
+  padding-left: 14px;
   text-align: left;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 @media (max-width: 768px) {
@@ -3319,7 +3428,10 @@ body.col-resizing {
   body.printing-report .group-chevron {
     display: none;
   }
-  body.printing-report .month-matrix .year-table td.is-filled {
+  body.printing-report .year-table tbody tr:hover {
     background: transparent !important;
+  }
+  body.printing-report .month-spark {
+    display: none !important;
   }
 }
