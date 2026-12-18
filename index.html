@@ -394,6 +394,11 @@
                   >Excel ↔ Excel</span
                 ></label
               >
+              <label
+                ><input type="radio" name="compare-mode" value="g_vs_g" /><span
+                  >Google ↔ Google</span
+                ></label
+              >
             </div>
             <div id="compare-upload-screen">
               <div class="upload-grid">
@@ -446,6 +451,41 @@
                   <div class="card-header">
                     <div class="card-icon x" id="right-icon">X</div>
                     <div class="card-title" id="right-title">Excel-файл</div>
+                  </div>
+                  <div id="google-fields-right" style="display: none">
+                    <div class="field">
+                      <label class="field-label">Sheet ID</label
+                      ><input
+                        type="text"
+                        id="gsheet-id-right-comp"
+                        value=""
+                      />
+                    </div>
+                    <div class="field">
+                      <label class="field-label">Имя листа</label
+                      ><input
+                        type="text"
+                        id="gsheet-name-right-comp"
+                        value="data"
+                      />
+                    </div>
+                    <button
+                      class="btn btn-primary btn-full"
+                      id="btn-load-g-right-comp"
+                      style="margin-bottom: 10px"
+                    >
+                      Загрузить из Google Sheets
+                    </button>
+                    <div
+                      id="status-g-right-comp"
+                      style="
+                        font-size: 12px;
+                        color: var(--success);
+                        min-height: 18px;
+                        margin-bottom: 10px;
+                      "
+                    ></div>
+                    <div class="divider">или загрузите файл</div>
                   </div>
                   <label
                     class="drop-zone"

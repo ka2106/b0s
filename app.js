@@ -2245,6 +2245,9 @@
   }
 
   function compareModeLabels() {
+    if (state.compare.mode === "g_vs_g") {
+      return { left: "Google (слева)", right: "Google (справа)" };
+    }
     const google = state.compare.mode === "g_vs_x";
     return {
       left: google ? "Google" : "Excel (старый)",
@@ -3455,6 +3458,10 @@
   function initCompare() {
     if ($("gsheet-id-comp")) $("gsheet-id-comp").value = CONFIG.sheetId;
     if ($("gsheet-name-comp")) $("gsheet-name-comp").value = CONFIG.sheetName;
+    if ($("gsheet-id-right-comp"))
+      $("gsheet-id-right-comp").value = CONFIG.sheetId;
+    if ($("gsheet-name-right-comp"))
+      $("gsheet-name-right-comp").value = CONFIG.sheetName;
 
     const radios = [...document.querySelectorAll('input[name="compare-mode"]')];
     radios.forEach((radio, index) => {
@@ -3463,21 +3470,35 @@
           $("mode-slider").style.transform = `translateX(${index * 100}%)`;
         state.compare.mode = radio.value;
         const google = state.compare.mode === "g_vs_x";
+        const leftGoogle = state.compare.mode !== "x_vs_x";
+        const rightGoogle = state.compare.mode === "g_vs_g";
         if ($("google-fields"))
-          $("google-fields").style.display = google ? "block" : "none";
+          $("google-fields").style.display = leftGoogle ? "block" : "none";
+        if ($("google-fields-right"))
+          $("google-fields-right").style.display = rightGoogle
+            ? "block"
+            : "none";
         if ($("left-icon")) {
-          $("left-icon").className = google ? "card-icon g" : "card-icon x";
-          $("left-icon").textContent = google ? "G" : "X";
+          $("left-icon").className = leftGoogle ? "card-icon g" : "card-icon x";
+          $("left-icon").textContent = leftGoogle ? "G" : "X";
         }
         if ($("left-title")) {
-          $("left-title").textContent = google
-            ? "Google Sheets"
+          $("left-title").textContent = leftGoogle
+            ? rightGoogle
+              ? "Google Sheets (слева)"
+              : "Google Sheets"
             : "Excel-файл (старый)";
         }
+        if ($("right-icon")) {
+          $("right-icon").className = rightGoogle ? "card-icon g" : "card-icon x";
+          $("right-icon").textContent = rightGoogle ? "G" : "X";
+        }
         if ($("right-title")) {
-          $("right-title").textContent = google
-            ? "Excel-файл"
-            : "Excel-файл (новый)";
+          $("right-title").textContent = rightGoogle
+            ? "Google Sheets (справа)"
+            : google
+              ? "Excel-файл"
+              : "Excel-файл (новый)";
         }
         state.compare.left = null;
         state.compare.right = null;
@@ -3494,6 +3515,7 @@
           "fn-left-comp",
           "fn-right-comp",
           "status-g-comp",
+          "status-g-right-comp",
           "status-x-comp",
         ].forEach((id) => {
           const el = $(id);
@@ -3503,28 +3525,28 @@
       });
     });
 
-    const loadButton = $("btn-load-g-comp");
-    if (loadButton) {
-      loadButton.addEventListener("click", async () => {
-        const id = $("gsheet-id-comp").value.trim();
-        const name = $("gsheet-name-comp").value.trim() || "data";
+    const bindGoogleLoad = (buttonId, idInputId, nameInputId, statusId, side) => {
+      const button = $(buttonId);
+      if (!button) return;
+      button.addEventListener("click", async () => {
+        const id = $(idInputId).value.trim();
+        const name = $(nameInputId).value.trim() || "data";
         if (!id) {
           showToast("Укажите ID таблицы", "warning");
           return;
         }
-        loadButton.disabled = true;
-        setCompareStatus("status-g-comp", "Загрузка...", "muted");
+        button.disabled = true;
+        setCompareStatus(statusId, "Загрузка...", "muted");
         try {
           const data = await loadGoogleSheet(id, name);
-          applyCompareSource(
-            "left",
-            { ...data, type: "google" },
-            "status-g-comp",
-          );
+          applyCompareSource(side, { ...data, type: "google" }, statusId);
+          const fileEl = $(side === "left" ? "fn-left-comp" : "fn-right-comp");
+          if (fileEl) fileEl.textContent = "";
         } catch (e) {
           console.error(e);
-          state.compare.left = null;
-          setCompareStatus("status-g-comp", "Ошибка: " + e.message, "error");
+          if (side === "left") state.compare.left = null;
+          else state.compare.right = null;
+          setCompareStatus(statusId, "Ошибка: " + e.message, "error");
           showToast(
             "Не удалось загрузить Google Sheets: " + e.message,
             "error",
@@ -3532,10 +3554,24 @@
           );
           updateCompareBtn();
         } finally {
-          loadButton.disabled = false;
+          button.disabled = false;
         }
       });
-    }
+    };
+    bindGoogleLoad(
+      "btn-load-g-comp",
+      "gsheet-id-comp",
+      "gsheet-name-comp",
+      "status-g-comp",
+      "left",
+    );
+    bindGoogleLoad(
+      "btn-load-g-right-comp",
+      "gsheet-id-right-comp",
+      "gsheet-name-right-comp",
+      "status-g-right-comp",
+      "right",
+    );
 
     const bindFile = (inputId, nameId, statusId, side) => {
       const input = $(inputId);
@@ -3546,18 +3582,22 @@
       input.addEventListener("change", async () => {
         const file = input.files && input.files[0];
         if (!file) return;
+        const activeStatusId =
+          side === "right" && state.compare.mode === "g_vs_g"
+            ? "status-g-right-comp"
+            : statusId;
         if ($(nameId)) $(nameId).textContent = file.name;
-        setCompareStatus(statusId, "Чтение файла...", "muted");
+        setCompareStatus(activeStatusId, "Чтение файла...", "muted");
         input.disabled = true;
         try {
           const data = await readXlsxComp(file, ["data", "Data", "Данные"]);
-          applyCompareSource(side, { ...data, type: "excel" }, statusId);
+          applyCompareSource(side, { ...data, type: "excel" }, activeStatusId);
         } catch (e) {
           console.error(e);
           if (side === "left") state.compare.left = null;
           else state.compare.right = null;
           setCompareStatus(
-            statusId,
+            activeStatusId,
             "Ошибка чтения файла: " + e.message,
             "error",
           );

@@ -975,7 +975,7 @@ tbody tr:hover td {
   background: #e2e8f0;
   border-radius: 8px;
   padding: 3px;
-  width: 340px;
+  width: min(460px, 100%);
   margin: 0 auto 24px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
   border: 1px solid #cbd5e1;
@@ -1007,7 +1007,7 @@ tbody tr:hover td {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: calc(50% - 3px);
+  width: calc((100% - 6px) / 3);
   height: calc(100% - 6px);
   background: #fff;
   border-radius: 5px;
